@@ -2,7 +2,7 @@
 """Build an iptv-org EPG map only for selected countries in the generated M3U.
 
 Country membership is read from the country/genre group-title values, e.g.
-'Europe | Italy | News'. The flat 'All Channels' group is deliberately ignored
+'Italy | News'. The flat 'All Channels' group is deliberately ignored
 because it does not retain country information. EPG source mappings are then
 matched by exact tvg-id / xmltv_id as required by iptv-org/epg.
 """
@@ -22,9 +22,11 @@ def get_playlist_ids(path: Path, countries: set[str]) -> set[str]:
         if not group_match or not id_match:
             continue
         group_parts = [part.strip().casefold() for part in group_match.group(1).split("|")]
-        # Country/genre entries have the country as the second group segment.
+        # New country/genre groups put the country first (e.g. Italy | News).
+        # Also accept the previous region/country/genre format for compatibility.
         # The separate All Channels group is ignored.
-        if len(group_parts) >= 3 and group_parts[1] in countries:
+        if group_parts and (group_parts[0] in countries or
+                            (len(group_parts) >= 2 and group_parts[1] in countries)):
             channel_id = id_match.group(1).strip()
             if channel_id:
                 ids.add(channel_id)

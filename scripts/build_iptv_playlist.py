@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build a combined IPTV-org M3U grouped by region, country and genre.
+"""Build a combined IPTV-org M3U grouped by country and genre.
 
 The country/genre section uses group-title values like:
-  Europe | Italy | News
-  Europe | Italy | Sports
+  Italy | News
+  Italy | Sports
 
 A second "All Channels" section repeats each source entry once in one flat
 searchable group. No source entries or repeated URLs are deduplicated. If a
@@ -120,7 +120,7 @@ def main():
             # Preserve multi-category membership: same stream can appear in
             # more than one genre group. No URL-based or row-based deduplication.
             for genre in genres:
-                group = f"{region_label} | {country_name} | {genre}"
+                group = f"{country_name} | {genre}"
                 genre_entries.append((set_group_title(metadata, group), tags, stream_url))
 
         print(f"  Source entries: {source_count}")
