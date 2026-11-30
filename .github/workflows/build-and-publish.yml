@@ -43,18 +43,19 @@ jobs:
       - name: Checkout IPTV-org EPG engine
         run: git clone --depth 1 https://github.com/iptv-org/epg.git epg-engine
 
-      - name: Build EPG channel mapping for channels in our playlist
+      - name: Build EPG channel mapping for Italy and Brazil only
         run: |
           python scripts/build_epg_channels.py \
             --playlist public/playlist.m3u \
             --epg-repo epg-engine \
-            --output epg-channels.xml
+            --output epg-channels.xml \
+            --countries Italy Brazil
 
       - name: Install EPG dependencies
         working-directory: epg-engine
         run: npm ci
 
-      - name: Download up to seven days of programme data
+      - name: Download up to seven days of programme data for Italy and Brazil
         working-directory: epg-engine
         run: |
           npm run grab --- \
