@@ -1,40 +1,57 @@
 #!/usr/bin/env python3
-"""Build a custom iptv-org EPG channel map for IDs present in our M3U.
+"""Build an iptv-org EPG map only for selected countries in the generated M3U.
 
-Reads every *.channels.xml mapping in a checkout of iptv-org/epg, then keeps
-mappings whose xmltv_id is present as tvg-id in the generated playlist.
-Distinct EPG source mappings are retained; exact duplicate mappings are skipped.
+Country membership is read from the country/genre group-title values, e.g.
+'Europe | Italy | News'. The flat 'All Channels' group is deliberately ignored
+because it does not retain country information. EPG source mappings are then
+matched by exact tvg-id / xmltv_id as required by iptv-org/epg.
 """
 from pathlib import Path
-from urllib.request import Request, urlopen
 import argparse
 import re
 import xml.etree.ElementTree as ET
 
-UA = "Mozilla/5.0 (compatible; IPTV-EPG-Builder/1.0)"
 
-def get_playlist_ids(path: Path) -> set[str]:
+def get_playlist_ids(path: Path, countries: set[str]) -> set[str]:
     ids = set()
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.startswith("#EXTINF:"):
-            m = re.search(r'\btvg-id="([^"]+)"', line, re.I)
-            if m and m.group(1).strip():
-                ids.add(m.group(1).strip())
+        if not line.startswith("#EXTINF:"):
+            continue
+        group_match = re.search(r'\bgroup-title="([^"]*)"', line, re.I)
+        id_match = re.search(r'\btvg-id="([^"]*)"', line, re.I)
+        if not group_match or not id_match:
+            continue
+        group_parts = [part.strip().casefold() for part in group_match.group(1).split("|")]
+        # Country/genre entries have the country as the second group segment.
+        # The separate All Channels group is ignored.
+        if len(group_parts) >= 3 and group_parts[1] in countries:
+            channel_id = id_match.group(1).strip()
+            if channel_id:
+                ids.add(channel_id)
     return ids
+
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--playlist", required=True)
     parser.add_argument("--epg-repo", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument(
+        "--countries", nargs="+", default=["Italy", "Brazil"],
+        help="Country names to include in EPG mapping (default: Italy Brazil)",
+    )
     args = parser.parse_args()
 
     playlist = Path(args.playlist)
     epg_repo = Path(args.epg_repo)
     output = Path(args.output)
-    playlist_ids = get_playlist_ids(playlist)
+    selected_countries = {country.strip().casefold() for country in args.countries}
+    playlist_ids = get_playlist_ids(playlist, selected_countries)
     if not playlist_ids:
-        raise SystemExit("No tvg-id values were found in the generated M3U.")
+        raise SystemExit(
+            "No tvg-id values found in the selected country groups: "
+            + ", ".join(args.countries)
+        )
 
     mapping_files = list((epg_repo / "sites").rglob("*.channels.xml"))
     if not mapping_files:
@@ -74,19 +91,21 @@ def main():
 
     if count == 0:
         raise SystemExit(
-            "No EPG mappings matched playlist tvg-id values. "
-            "Check the playlist IDs and the current iptv-org EPG channel maps."
+            "No EPG mappings matched playlist tvg-id values for the selected countries. "
+            "Check the playlist IDs and current iptv-org EPG channel maps."
         )
 
     output.parent.mkdir(parents=True, exist_ok=True)
     ET.indent(root, space="  ")
     ET.ElementTree(root).write(output, encoding="utf-8", xml_declaration=True)
 
-    print(f"Playlist tvg-id values: {len(playlist_ids)}")
+    print("EPG countries:", ", ".join(args.countries))
+    print(f"Playlist tvg-id values in selected countries: {len(playlist_ids)}")
     print(f"Matched channel IDs with at least one EPG source: {len(matched_ids)}")
     print(f"Distinct EPG source mappings: {count}")
     print(f"IDs without a supported EPG mapping: {len(playlist_ids - matched_ids)}")
     print(f"Wrote {output}")
+
 
 if __name__ == "__main__":
     main()
